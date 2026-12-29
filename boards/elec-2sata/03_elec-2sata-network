@@ -1,0 +1,42 @@
+#!/bin/sh
+. /lib/functions/uci-defaults.sh
+. /lib/functions/system.sh
+
+[ "$(board_name)" = "rockchip,rk3568-evb1-ddr4-v10-linux-spi-nor" ] || exit 0
+
+switch_mac=""
+single_mac=""
+for netdev in /sys/class/net/*; do
+	name="${netdev##*/}"
+	node=$(readlink -f "$netdev/device/of_node")
+	case "$node" in
+		*/ethernet@fe2a0000) switch_mac="$name" ;;
+		*/ethernet@fe010000) single_mac="$name" ;;
+	esac
+done
+
+board_config_update
+if [ -n "$switch_mac" ]; then
+	if [ "@NETWORK_MODE@" = "router" ]; then
+		# Factory log: switch port0 WAN, ports1..3 LAN; CPU RGMII extif2.
+		ucidef_add_switch "switch0" \
+			"1:lan:1" "2:lan:2" "3:lan:3" "0:wan" "7t@$switch_mac"
+		ucidef_set_interfaces_lan_wan "$switch_mac.1${single_mac:+ $single_mac}" "$switch_mac.2"
+	else
+		ucidef_add_switch "switch0" \
+			"0:lan:1" "1:lan:2" "2:lan:3" "3:lan:4" "7t@$switch_mac"
+		ucidef_set_interface_lan "$switch_mac.1${single_mac:+ $single_mac}"
+	fi
+else
+	ucidef_set_interface_lan "${single_mac:-eth0}"
+fi
+
+if [ -r /sys/class/block/mmcblk0/device/cid ]; then
+	base_mac=$(macaddr_generate_from_mmc_cid mmcblk0)
+	ucidef_set_interface_macaddr lan "$(macaddr_add "$base_mac" 1)"
+	if [ "@NETWORK_MODE@" = "router" ] && [ -n "$switch_mac" ]; then
+		ucidef_set_interface_macaddr wan "$base_mac"
+	fi
+fi
+board_config_flush
+exit 0

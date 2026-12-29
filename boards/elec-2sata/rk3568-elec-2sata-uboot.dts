@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/* U-Boot control DT only. Linux uses the vendor-derived DTS in dts/. */
+#include "rk3568-evb1-v10.dts"
+#include <dt-bindings/pwm/pwm.h>
+
+/ {
+	model = "ELEC RK3568 Dual SATA U-Boot";
+	compatible = "elec,rk3568-2sata", "rockchip,rk3568";
+	aliases {
+		mmc0 = &sdhci;
+		mmc1 = &sdmmc0;
+	};
+	vdd_cpu_pwm: vdd-cpu {
+		compatible = "pwm-regulator";
+		pwms = <&pwm0 0 25000 PWM_POLARITY_INVERTED>;
+		regulator-name = "vdd_cpu";
+		regulator-min-microvolt = <800000>;
+		regulator-max-microvolt = <1400000>;
+		regulator-init-microvolt = <1150000>;
+		regulator-always-on;
+		regulator-boot-on;
+	};
+};
+
+&vdd_cpu { status = "disabled"; };
+&cpu0 { cpu-supply = <&vdd_cpu_pwm>; };
+&cpu1 { cpu-supply = <&vdd_cpu_pwm>; };
+&cpu2 { cpu-supply = <&vdd_cpu_pwm>; };
+&cpu3 { cpu-supply = <&vdd_cpu_pwm>; };
+&pwm0 { status = "okay"; };
+&vccio_acodec {
+	regulator-min-microvolt = <3000000>;
+	regulator-max-microvolt = <3000000>;
+};
+&pmu_io_domains {
+	/delete-property/ pmuio1-supply;
+	/delete-property/ vccio2-supply;
+	pmuio2-supply = <&vcc3v3_pmu>;
+	vccio1-supply = <&vcc_3v3>;
+	vccio3-supply = <&vcc_3v3>;
+	vccio4-supply = <&vcc_3v3>;
+	vccio5-supply = <&vcc_3v3>;
+	vccio6-supply = <&vcc_3v3>;
+	vccio7-supply = <&vcc_3v3>;
+};
+
+/* eMMC boot does not require probing the switch or unwired EVB devices. */
+&gmac0 { status = "disabled"; };
+&gmac1 { status = "disabled"; };
+&{/leds} { status = "disabled"; };
+&{/rk809-sound} { status = "disabled"; };
+&vcc3v3_lcd0_n { status = "disabled"; };
+&vcc3v3_lcd1_n { status = "disabled"; };
+&i2c1 { status = "disabled"; };
+&usb_host0_xhci { status = "disabled"; };
+&usb_host1_xhci { status = "disabled"; };
+&sfc { status = "disabled"; };

@@ -1,0 +1,42 @@
+{
+  "board": "ELEC RK3568 dual SATA",
+  "boot_medium": "eMMC only; SPI NOR physically removed",
+  "hardware_reference": {
+    "dts": "reference/rk3568-2sata-vendor.dts",
+    "dts_sha256": "959c651393c2f20d4b76539c9075528efeacc59b1e7bde44efda79c7b8435043",
+    "dtb_sha256": "ab7ab6041f5c46b74e5d69c5abbb8e4a6ead3ba50856b107742920dbd92f153a",
+    "historical_log": "E:/tmp/2sata-3568/PowerOn.log",
+    "kernel": "vendor Linux 5.10.160",
+    "note": "Preserved factory reference. Linux DTS is derived with the documented Linux 6.1 PCIe and console adaptations; other components are built from OpenWrt."
+  },
+  "bootloader": {
+    "implementation": "Build board-specific U-Boot/SPL from package/boot/uboot-rockchip (2024.10)",
+    "firmware": "RK3568_ATF and RK3568_TPL from the selected OpenWrt source",
+    "note": "Built by the project with a separate U-Boot control DT for eMMC/PWM/RK809. This control DT is never installed as Linux rockchip.dtb. DDR training needs hardware validation."
+  },
+  "unverified": [
+    "First boot of the newly built eMMC SPL/U-Boot and DDR training",
+    "RTL8367S CPU port7/extif2 wiring and switch TX delay1; inferred for first bring-up, not proven by log",
+    "Physical connector numbering and PCIe3x2 link with a card installed",
+    "Remaining vendor Linux 5.10 DT bindings and first hardware validation of the Linux 6.1 PCIe/console adaptations"
+  ],
+  "linux_dts": {
+    "file": "dts/rk3568-elec-2sata.dts",
+    "policy": "Factory-derived DTS with minimal Linux 6.1 binding adaptations; see linux-6.1-dts.patch",
+    "sha256": "382ae41dd03e2815ae0913d4ad54bed6378bfeffdd0ac750aaef8222bc4acf15",
+    "runtime_fixups": [
+      "U-Boot supplies bootargs/memory as usual; boot.scr no longer patches UART/FIQ status"
+    ],
+    "binding_baseline": "upstream Linux v6.1; workflow kernel version remains selected by the OpenWrt source",
+    "changes": [
+      "PCIe3x2 uses Linux v6.1 rk3568.dtsi DBI/APB/config and MEM/IO ranges",
+      "PCIe3 PHY data-lanes=1,1 aggregation; controller remains Gen3 x2; PCIe3x1 remains disabled",
+      "UART2 enabled and selected by stdout-path/bootargs; vendor FIQ debugger disabled"
+    ],
+    "sources": [
+      "https://github.com/torvalds/linux/blob/v6.1/arch/arm64/boot/dts/rockchip/rk3568.dtsi",
+      "https://github.com/torvalds/linux/blob/v6.1/Documentation/devicetree/bindings/pci/rockchip-dw-pcie.yaml",
+      "https://github.com/torvalds/linux/blob/v6.1/drivers/phy/rockchip/phy-rockchip-snps-pcie3.c"
+    ]
+  }
+}

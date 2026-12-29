@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+#include "rk356x-u-boot.dtsi"
+
+&chosen {
+	u-boot,spl-boot-order = &sdhci, &sdmmc0;
+};
+
+/* Start conservatively in the loader; Linux can switch to HS200. */
+&sdhci {
+	/delete-property/ mmc-hs200-1_8v;
+	max-frequency = <52000000>;
+	cap-mmc-highspeed;
+};
+

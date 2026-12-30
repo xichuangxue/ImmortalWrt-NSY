@@ -266,7 +266,9 @@ jobs:
           rootfs=( *-rootfs.tar.gz )
           squashfs=( "$OPENWRT_PATH"/build_dir/target-*/linux-rockchip_armv8/root.squashfs )
           uboot_configs=( "$OPENWRT_PATH"/build_dir/target-*/u-boot-elec-2sata-rk3568/u-boot-*/.config )
-          for array in dtbs kernels kernel_configs rootfs squashfs uboot_configs; do
+          # STAGING_DIR_IMAGE is staging_dir/target-*/image in OpenWrt rules.mk.
+          uboot_images=( "$OPENWRT_PATH"/staging_dir/target-*/image/elec-2sata-rk3568-u-boot-rockchip.bin )
+          for array in dtbs kernels kernel_configs rootfs squashfs uboot_configs uboot_images; do
             declare -n entries="$array"
             [ "${#entries[@]}" -eq 1 ] || { printf 'Expected one %s, found %s\n' "$array" "${#entries[@]}"; exit 1; }
           done
@@ -276,7 +278,7 @@ jobs:
           cp "${rootfs[0]}" rootfs.tar.gz
           cp "${squashfs[0]}" rootfs.squashfs
           cp "${uboot_configs[0]}" uboot.config
-          cp "$OPENWRT_PATH/staging_dir/image/elec-2sata-rk3568-u-boot-rockchip.bin" u-boot-rockchip.bin
+          cp "${uboot_images[0]}" u-boot-rockchip.bin
           {
             printf 'OpenWrt source: %s @ %s\n' "$REPO_URL" "$SOURCE_COMMIT"
             printf 'Workflow source: %s @ %s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"

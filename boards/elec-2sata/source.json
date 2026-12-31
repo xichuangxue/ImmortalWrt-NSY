@@ -15,15 +15,15 @@
     "note": "Built by the project with a separate U-Boot control DT for eMMC/PWM/RK809. This control DT is never installed as Linux rockchip.dtb. DDR training needs hardware validation."
   },
   "unverified": [
-    "First boot of the newly built eMMC SPL/U-Boot and DDR training",
-    "RTL8367S CPU port7/extif2 wiring and switch TX delay1; inferred for first bring-up, not proven by log",
+    "DDR1560 long-term stability (training and successful boot alone are insufficient)",
+    "Full external 1Gbps and sustained switch throughput; current PC port negotiated 100Mbps, CPU link 1Gbps and IPv4 DHCP/ping passed",
     "Physical connector numbering and PCIe3x2 link with a card installed",
     "Remaining vendor Linux 5.10 DT bindings and first hardware validation of the Linux 6.1 PCIe/console adaptations"
   ],
   "linux_dts": {
     "file": "dts/rk3568-elec-2sata.dts",
     "policy": "Factory-derived DTS with minimal Linux 6.1 binding adaptations; see linux-6.1-dts.patch",
-    "sha256": "382ae41dd03e2815ae0913d4ad54bed6378bfeffdd0ac750aaef8222bc4acf15",
+    "sha256": "333f4209edf98f42b5e0febff8f92dc70e50dba833655d153e90c88c1ef01779",
     "runtime_fixups": [
       "U-Boot supplies bootargs/memory as usual; boot.scr no longer patches UART/FIQ status"
     ],
@@ -31,12 +31,36 @@
     "changes": [
       "PCIe3x2 uses Linux v6.1 rk3568.dtsi DBI/APB/config and MEM/IO ranges",
       "PCIe3 PHY data-lanes=1,1 aggregation; controller remains Gen3 x2; PCIe3x1 remains disabled",
-      "UART2 enabled and selected by stdout-path/bootargs; vendor FIQ debugger disabled"
+      "UART2 enabled and selected by stdout-path/bootargs; vendor FIQ debugger disabled",
+      "PMUCRU/CRU defaults aligned with mainline Linux 6.6: remove unimplemented clock ID50; add explicit xin24m input; use mainline initial assignments",
+      "RTL8367S phy-id=29: factory kernel accessors at Image offsets 0xc33330 and 0xc33518 pass MDIO PHY address 0x1d",
+      "Disable SDMMC0/SDMMC2 and SDIO pwrseq that defer on unavailable RK809 suppliers; eMMC SDHCI remains enabled",
+      "Disable SFC because SPI NOR has been physically removed"
     ],
     "sources": [
       "https://github.com/torvalds/linux/blob/v6.1/arch/arm64/boot/dts/rockchip/rk3568.dtsi",
       "https://github.com/torvalds/linux/blob/v6.1/Documentation/devicetree/bindings/pci/rockchip-dw-pcie.yaml",
-      "https://github.com/torvalds/linux/blob/v6.1/drivers/phy/rockchip/phy-rockchip-snps-pcie3.c"
+      "https://github.com/torvalds/linux/blob/v6.1/drivers/phy/rockchip/phy-rockchip-snps-pcie3.c",
+      "https://github.com/torvalds/linux/blob/v6.6/arch/arm64/boot/dts/rockchip/rk356x.dtsi",
+      "https://github.com/torvalds/linux/blob/v6.6/drivers/clk/rockchip/clk-rk3568.c"
     ]
+  },
+  "boot_observation_2026_12_31": {
+    "log": "mybuild-powerOn.log",
+    "confirmed": "DDR1560 training completed; SPL/U-Boot loaded kernel and DTB from eMMC; Linux 6.6.99 started all four CPUs",
+    "failure": "PMUCRU assigned clock50 is absent from mainline driver; provider removed after default assignment fails; CRU and peripheral clock consumers subsequently defer",
+    "repair": "clock-provider-fix.patch; user confirmed successful Linux/userspace boot in mybuild-powerOn-2.log"
+  },
+  "network_observation_2026_12_31": {
+    "log": "mybuild-powerOn-2.log",
+    "flood": "SDMMC2 repeated 1930 probe attempts; SDMMC0 repeated 1929; both depend on missing PMIC suppliers",
+    "network": "br-lan 192.168.1.1; dnsmasq running with IPv4 pool .100-.249; MAC DMA reset fails; switch ID ffff/ffff",
+    "serial_identity": "CPU serial 4b1f0eb3ef4bf4e6; matches the supplied boot log",
+    "hardware_checks": "Both MAC clocks 125MHz enabled; PMUGRF IO_VSEL0=0, IO_VSEL1=ff, IO_VSEL2=30; reset GPIO40/41 physically high",
+    "root_cause_found": "SMI default PHY address 0 differs from factory address 29; confirmed by factory Image ARM64 instructions",
+    "status": "Verified on the board after DTB replacement/reboot: switch 6367/00a0, CPU port7/extif2 link 1Gbps, PC on port2 at 100Mbps got 192.168.1.173; bidirectional ping passed; 20 PC probes of 1472-byte payload passed with zero loss; no dwmmc flood",
+    "boot_backup": "/rockchip-before-netfix.dtb on eMMC partition1; original DTB file SHA256 fe8cacf9b9f1946a0ab6545d60c676201386d07d89c5619ecfae7c63ea57d3e6",
+    "remaining": "GMAC1 at fe010000 still detects invalid PHY ID 0x0000ffff and fails DMA reset; physical population not confirmed; working switch is GMAC0/eth1",
+    "last_recheck": "At final recheck all external switch ports 0..4 were link down, CPU port7 remained 1Gbps; PC ping using 192.168.1.173 returned General failure. Asked user whether the cable/NIC was disconnected. Earlier DHCP and 20 successful large-packet probes remain recorded; sustained stability is unconfirmed."
   }
 }

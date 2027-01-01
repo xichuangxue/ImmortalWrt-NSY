@@ -8,9 +8,117 @@
   "bootloader_prefix": {
     "offset": 0,
     "size": 3145728,
-    "sha256": "edd0340683795cd30e0f763a93e1f1392ea98a8209a8bb0909840bd4e18c8bee",
+    "sha256": "180fbe85db609d4ae2f8e0e990638d17cad829229a4c2486c4a01d9bed65a974",
     "stored_file": "vendor-bootloader.bin.gz",
-    "note": "Factory loader/SPL plus U-Boot/ATF/OP-TEE; only GPT area is rebuilt during packing"
+    "note": "Factory DDR/SPL/U-Boot/ATF/OP-TEE prefix, with ef6019 NOR table entries repurposed for ef6020/64MiB in both SPL copies and U-Boot; IDB/FIT integrity hashes updated. GPT is rebuilt during packing.",
+    "unpatched_sha256": "edd0340683795cd30e0f763a93e1f1392ea98a8209a8bb0909840bd4e18c8bee",
+    "binary_patch": {
+      "target_jedec": "ef6020",
+      "replaced_jedec": "ef6019",
+      "sector_size": 65536,
+      "sector_count": 1024,
+      "changed_bytes": 181,
+      "patches": [
+        {
+          "component": "SPL copy 1",
+          "field": "JEDEC ID",
+          "offset": "0x484b8",
+          "before": "ef6019000000",
+          "after": "ef6020000000"
+        },
+        {
+          "component": "SPL copy 1",
+          "field": "64KiB sector count",
+          "offset": "0x484c4",
+          "before": "0002",
+          "after": "0004"
+        },
+        {
+          "component": "SPL copy 1",
+          "field": "display name",
+          "offset": "0x4ee7f",
+          "before": "77323571323536667700",
+          "after": "77323571353132000000"
+        },
+        {
+          "component": "IDB copy 1",
+          "field": "SPL SHA256",
+          "offset": "0x100e8",
+          "before": "058427c62174fac216d810905a17eb04c4f9061b4fc8a42bbae48d54b89ad055",
+          "after": "45b4edca860c925852c4236efcd1866749d423e7e430a2a6eff2b0e89fb980b5"
+        },
+        {
+          "component": "IDB copy 1",
+          "field": "IDB header SHA256",
+          "offset": "0x10600",
+          "before": "f54a29584ea88d9804eced7a877d03978f17b72504fc226f5e87f05d6bde940f",
+          "after": "3e0cea1ff26fba7de3c87c4e2b9141197fd45d22a1d914527d0f3a931374cecf"
+        },
+        {
+          "component": "SPL copy 2",
+          "field": "JEDEC ID",
+          "offset": "0x984b8",
+          "before": "ef6019000000",
+          "after": "ef6020000000"
+        },
+        {
+          "component": "SPL copy 2",
+          "field": "64KiB sector count",
+          "offset": "0x984c4",
+          "before": "0002",
+          "after": "0004"
+        },
+        {
+          "component": "SPL copy 2",
+          "field": "display name",
+          "offset": "0x9ee7f",
+          "before": "77323571323536667700",
+          "after": "77323571353132000000"
+        },
+        {
+          "component": "IDB copy 2",
+          "field": "SPL SHA256",
+          "offset": "0x600e8",
+          "before": "058427c62174fac216d810905a17eb04c4f9061b4fc8a42bbae48d54b89ad055",
+          "after": "45b4edca860c925852c4236efcd1866749d423e7e430a2a6eff2b0e89fb980b5"
+        },
+        {
+          "component": "IDB copy 2",
+          "field": "IDB header SHA256",
+          "offset": "0x60600",
+          "before": "f54a29584ea88d9804eced7a877d03978f17b72504fc226f5e87f05d6bde940f",
+          "after": "3e0cea1ff26fba7de3c87c4e2b9141197fd45d22a1d914527d0f3a931374cecf"
+        },
+        {
+          "component": "U-Boot proper",
+          "field": "JEDEC ID",
+          "offset": "0x1d7250",
+          "before": "ef6019000000",
+          "after": "ef6020000000"
+        },
+        {
+          "component": "U-Boot proper",
+          "field": "64KiB sector count",
+          "offset": "0x1d725c",
+          "before": "0002",
+          "after": "0004"
+        },
+        {
+          "component": "U-Boot proper",
+          "field": "display name",
+          "offset": "0x20738a",
+          "before": "77323571323536667700",
+          "after": "77323571353132000000"
+        },
+        {
+          "component": "U-Boot FIT",
+          "field": "U-Boot SHA256",
+          "offset": "0x10019c",
+          "before": "6b79d3cdc09e8862ca7521c72561613b5a5eab460b8efd0384ac709be3868207",
+          "after": "94915c1f84571aa1c8a761b756d4eaeb5dd9cc63b8c19f62b1015d92c62c4f9a"
+        }
+      ]
+    }
   },
   "factory": {
     "source_offset": 33423360,
@@ -21,6 +129,13 @@
     "note": "Original board calibration; first 4096 bytes match the supplied mt7916_eeprom.bin"
   },
   "boot_flow": "SPL loads U-Boot FIT at 0x100000; U-Boot boot_fit loads Linux FIT from GPT boot at 0x300000",
-  "hardware_validation": "User confirmed W25Q512 and vendor boot support. Original 32 MiB boot log verified; new OpenWrt full NOR image still requires hardware boot validation.",
-  "target_chip": "W25Q512, 64 MiB"
+  "hardware_validation": "2027-01-01: patched factory SPL and U-Boot detect 64MiB NOR; Linux 6.6.99 boots with FIT load/entry 0x00280000 and mounts the NOR squashfs root. See artifacts/g68-spinor-fitaddr-fix for runtime evidence.",
+  "target_chip": "W25Q512, 64 MiB",
+  "linux_fit": {
+    "kernel_load": 2621440,
+    "kernel_entry": 2621440,
+    "fdt_load": 137363456,
+    "note": "Vendor U-Boot decompresses at kernel_addr_r before aligning the final Image entry."
+  },
+  "persistence_validation": "Not passed: first boot showed SFC write timeout and JFFS2 write failures; root remained RAM overlay. Follow-up paused on manual terminal takeover."
 }

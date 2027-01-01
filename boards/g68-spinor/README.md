@@ -35,12 +35,12 @@ configfiles/ 和 patches/bd-one/010-binutils-host-zstd.patch。
 - 同名前缀的 `.manifest.json`：分区布局、来源、组件 SHA256、离线验证结果。
 
 继续提供独立的 Image、board.dtb、rootfs.squashfs，以及配置、DTS、来源和校验文件。
-IMG 解压后严格为 **67108864 字节**，包含 GPT、原厂启动程序、当前 OpenWrt 内核与
+IMG 解压后严格为 **67108864 字节**，包含 GPT、已补丁适配 W25Q512 的原厂启动程序、当前 OpenWrt 内核与
 DTB、squashfs、原板 Factory 校准数据及可写 overlay 预留空间。
 它是 SPI NOR **整片烧录原始镜像**，用于烧录器或已确认支持整片写入的 Loader 工具。
 文件名中的 sysupgrade 不表示已适配 LuCI 或命令行 sysupgrade；本次没有修改平台在线升级脚本。
 
-## 原厂启动方式
+## 原厂启动方式与 W25Q512 二进制补丁
 
 输入是用户提供的 `7916-read.bin` 和 `NSY-3568-Uart-powerOn.log`。
 原备份为 32MiB，SHA256：
@@ -53,15 +53,24 @@ e65e17db48e49de59ee3da7858f0582f6fd5e0bb26c2df65116a4ea6f56dd064
 Linux boot FIT 从 `0x00300000` 开始。原厂 kernel 使用 LZMA，FIT 将 DTB 和压缩内核
 存放为外部组件，并用 SHA256 校验。启动介质布局采用 SPI NOR 的 GPT/FIT 格式。
 
-`vendor-bootloader.bin.gz` 是原备份前 3MiB 的压缩副本，其中保留 DDR/SPL、
-U-Boot、ATF/OP-TEE。打包时只重建前 34 个扇区的 MBR/GPT 元数据，后续启动代码逐字节保留。
+`vendor-bootloader.bin.gz` 派生自原备份前 3MiB，其中保留原 DDR、SPL/U-Boot 指令、
+ATF/OP-TEE 与启动 DTB。旧 SPL 的芯片表没有 `ef6020`，实机曾停在
+`SPI NOR unrecognized JEDEC id bytes: ef, 60, 20`。
+现在将两份 SPL 与 U-Boot 中的 `ef6019` 参数条目改用于 `ef6020`，容量改为
+1024 个 64KiB 扇区，并更新相关 IDB/FIT 哈希，共改变 181 字节。
+完整偏移、原始/补丁后哈希见 source.json；这是二进制补丁，没有重新编译启动程序。
+打包器从该前缀生成镜像时，只重建前 34 个扇区的 MBR/GPT，其余字节保留补丁后的内容。
 Linux FIT 沿用 /configurations/conf、fdt/kernel 组件名称和外部数据位置格式，
 包含 Rockchip 使用的根节点 totalsize，并设置压缩类型和组件 SHA256。
 LZMA 流与原厂一样使用 0x5d 属性字节和未知长度/EOS 编码。
 
-内核加载地址为 0x02000000 加 ARM64 Image 头部 text_offset，
-DTB 加载地址为原厂使用的 0x08300000；打包器检查内核与该保留区域没有重叠。
-用户已确认新芯片为 W25Q512，并确认原厂 boot 支持该芯片；新完整镜像仍需实机启动验证。
+内核 FIT 的加载/入口地址均为原厂实际使用的 **0x00280000**，
+DTB 加载地址为 **0x08300000**。旧 U-Boot 会记录 kernel_addr_r，
+再按 Image 头对齐最终入口；TEXT_OFFSET=0 的本次 6.6.99 内核重定位至 0x00200000。
+曾使用的 FIT 地址 0x02000000 会与记录的搬移源不一致，导致内核解压后被错误覆盖。
+打包器检查临时内核区域不会覆盖安全内存或 DTB。
+2027-01-01 已在 W25Q512 板上验证：SPL/U-Boot 识别 64MiB，内核 6.6.99 启动并
+挂载 NOR squashfs；不再出现 Flash ID 错误或旧 FIT 地址导致的 Synchronous Abort。
 
 参考：[Rockchip FIT totalsize 读取](https://github.com/rockchip-linux/u-boot/blob/next-dev/common/image-fit.c)、
 [Rockchip LZMA 解压实现](https://github.com/rockchip-linux/u-boot/blob/next-dev/lib/lzma/LzmaTools.c)。
@@ -73,8 +82,8 @@ DTB 加载地址为原厂使用的 0x08300000；打包器检查内核与该保�
 
 | MTD 顺序 | 名称 | 起始偏移 | 大小 | 用途 |
 | --- | --- | --- | --- | --- |
-| 0 | loader | 0x00000000 | 1MiB | 原厂 DDR/SPL 和主 GPT，Linux 只读 |
-| 1 | uboot | 0x00100000 | 2MiB | 原厂 U-Boot/ATF/OP-TEE，Linux 只读 |
+| 0 | loader | 0x00000000 | 1MiB | 原厂 DDR、已补丁 SPL 和主 GPT，Linux 只读 |
+| 1 | uboot | 0x00100000 | 2MiB | 已补丁 U-Boot、原厂 ATF/OP-TEE，Linux 只读 |
 | 2 | boot | 0x00300000 | 13MiB | 当前编译内核的 LZMA FIT，内含新 DTB |
 | 3 | rootfs | 0x01000000 | 47MiB | squashfs 加首次启动生成的 JFFS2 overlay |
 | 后续 | Factory | 0x03f00000 | 64KiB | 原板校准数据，Linux 只读 |
@@ -118,5 +127,9 @@ mt7916_eeprom.bin 一致。镜像携带原板校准数据；其他实物板应�
 python -m unittest discover -s tests -p test_g68_spinor.py -v
 ```
 
-以上属于离线格式验证，GitHub 完整编译和 W25Q512 板端启动尚未执行。
+现有 CI 编译产物经二进制补丁与 FIT 地址修正后，已完成 W25Q512 板端启动验证。
+更新后的打包器使用同一 kernel/DTB/rootfs，已重建出与实机测试 IMG 逐字节一致的镜像；
+8 项离线测试通过。修改后的完整 GitHub 编译尚未重新运行，网口、无线和应用功能需另行验收。
+首次启动另观察到 SFC 写入超时和 JFFS2 写入失败，根目录仍使用 RAM overlay；
+可写层持久化尚未验收。还存在依赖 eMMC CID/分区的初始化脚本报错，需另行适配 NOR 启动。
 完整 IMG 会覆盖对应 NOR 内容，应用配置采用全新 squashfs/JFFS2 布局。

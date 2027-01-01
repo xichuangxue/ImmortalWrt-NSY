@@ -158,7 +158,12 @@ def make_fit(kernel, dtb, epoch):
     require(len(kernel) >= 64 and kernel[56:60] == b"ARM\x64", "Expected a raw ARM64 Linux Image")
     text_offset = struct.unpack_from("<Q", kernel, 8)[0]
     require(text_offset < 2 * 1024 * 1024, "Unexpected ARM64 text offset")
-    load = 0x02000000 + text_offset
+    # This vendor U-Boot records kernel_addr_r (0x00280000) before the
+    # decompressor runs, then relocates from that address at OS handoff.
+    # Loading directly at 0x02000000 leaves the recorded source stale and
+    # causes the final memmove to overwrite the valid kernel. Match the
+    # factory FIT's effective load/entry; U-Boot handles Image alignment.
+    load = 0x00280000
     memory_size = max(len(kernel), struct.unpack_from("<Q", kernel, 16)[0])
     require(load + memory_size < 0x08000000, "Kernel would overlap vendor secure-memory/FDT area")
     compressed = lzma.compress(kernel, format=lzma.FORMAT_ALONE, filters=[{

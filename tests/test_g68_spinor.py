@@ -92,7 +92,7 @@ class NorImageTests(unittest.TestCase):
         fit = nor.make_fit(self.kernel, self.dtb, 1700000000)
         nodes = nor.verify_fit(fit)
         self.assertEqual(int.from_bytes(nodes["/"]["totalsize"], "big"), len(fit))
-        self.assertEqual(nodes["/images/kernel"]["load"], struct.pack(">I", 0x02080000))
+        self.assertEqual(nodes["/images/kernel"]["load"], struct.pack(">I", 0x00280000))
         self.assertEqual(nodes["/images/fdt"]["load"], struct.pack(">I", 0x08300000))
         self.assertEqual(nor.fit_payload(fit, nodes["/images/fdt"]), self.dtb)
         import lzma

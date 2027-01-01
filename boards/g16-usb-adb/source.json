@@ -1,0 +1,74 @@
+{
+  "adbd_port": "Buildroot android-tools, branch 2024.02.x; copied patches are fixed in this repository",
+  "archives": [
+    {
+      "file": "android-tools_4.2.2+git20130218.orig.tar.xz",
+      "sha256": "9bfba987e1351b12aa983787b9ae4424ab752e9e646d8e93771538dc1e5d932f"
+    },
+    {
+      "file": "android-tools_4.2.2+git20130218-3ubuntu41.debian.tar.gz",
+      "sha256": "73c3078de3e44d8a3cadf7a360863c63155d9d558c2f0933cf38ad901a3f5998"
+    }
+  ],
+  "compatibility_patches": [
+    {
+      "file": "adbd/patches/0001-Fix-makefiles-for-out-of-tree-build.patch",
+      "sha256": "0f506bc92b6a714a314425defe7af18cab8427a0fd72c667bf23b63aa2e9966f",
+      "upstream_git_blob": "ad047657a1734f9ad59a9fc8cfef7069b132f835",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0001-Fix-makefiles-for-out-of-tree-build.patch"
+    },
+    {
+      "file": "adbd/patches/0002-Fix-adbd-for-non-Ubuntu-systems.patch",
+      "sha256": "4599a513522a5e92970b841f55687071f9ac8113cc6b5e57ef9d79fa43df3664",
+      "upstream_git_blob": "7f39e6662b0f2df1b592a1ac2275b5d734c07314",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0002-Fix-adbd-for-non-Ubuntu-systems.patch"
+    },
+    {
+      "file": "adbd/patches/0003-Adjust-base64-function-handling.patch",
+      "sha256": "3c36f3b785531e9d4992b4176b4359394a2faf2ce572ade97c0554cf41443d5a",
+      "upstream_git_blob": "30a6e680b9c9da2e18d7edaa1e365ffb3a2c3ca0",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0003-Adjust-base64-function-handling.patch"
+    },
+    {
+      "file": "adbd/patches/0004-Fix-build-issue-with-musl.patch",
+      "sha256": "4956c72b7044801420ea3a287f9675cbae3c82a09738ab204a1c73b2cc479093",
+      "upstream_git_blob": "affd75b25991b72220be61893e0fc2ce293d52c1",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0004-Fix-build-issue-with-musl.patch"
+    },
+    {
+      "file": "adbd/patches/0005-makefiles-use-pkgconf-to-get-libs-deps.patch",
+      "sha256": "edf88581273cb83930d075576ebd421fbddc4ad91ab97bcd6c0282aeb79fcf08",
+      "upstream_git_blob": "8136ac832d2a00c7885ec67d85ac44c3b58f0879",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0005-makefiles-use-pkgconf-to-get-libs-deps.patch"
+    },
+    {
+      "file": "adbd/patches/0006-Fix-build-on-big-endian-systems.patch",
+      "sha256": "463a71cbf785cdfdc130340cc087270856db2a1ba4aefdc7204283ca7c5311cb",
+      "upstream_git_blob": "d7fcb1cf0fa17b42c4f591337212f64c08546d9d",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0006-Fix-build-on-big-endian-systems.patch"
+    },
+    {
+      "file": "adbd/patches/0007-Include-cdefs.h-wherever-it-is-needed.patch",
+      "sha256": "0d243c192913bcea1f6399f6d328904779c0e013a39faa4321a1c202a23ccf3f",
+      "upstream_git_blob": "d4e483c6d793b2cda4abbb5201bd45c9b21b70be",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0007-Include-cdefs.h-wherever-it-is-needed.patch"
+    },
+    {
+      "file": "adbd/patches/0014-core-adbd-adb.c-open-code-capset.patch",
+      "sha256": "5e1cc2b48c54b708fbaa31dc27267bbd8bba0fe5bebad5cfde625a269b7c7bbe",
+      "upstream_git_blob": "36a9208c6040a7c2228af206ab76987149083fa5",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0014-core-adbd-adb.c-open-code-capset.patch"
+    },
+    {
+      "file": "adbd/patches/0015-core-adbd-adb.c-include-correct-header-for-prctl.patch",
+      "sha256": "11083cc5cf83b125d9cbeb2fb737f092921f1f0859374fb559ee3bc05b7d4769",
+      "upstream_git_blob": "0a35dbcc741d39d9dcb5d2cbe1c05a33082d5390",
+      "source": "https://github.com/buildroot/buildroot/blob/2024.02.x/package/android-tools/0015-core-adbd-adb.c-include-correct-header-for-prctl.patch"
+    }
+  ],
+  "local_patch": "adbd/patches/0100-usb-only.patch",
+  "controller": "fcc00000.usb",
+  "vbus_gpio": "GPIO0_A5 (active high; existing DTS)",
+  "default_mode": "device + USB-only adbd",
+  "hardware_tested": false
+}

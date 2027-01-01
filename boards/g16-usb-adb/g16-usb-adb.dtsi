@@ -1,0 +1,31 @@
+/* Included last by prepare-g16-usb-adb.py; applies only to nsy-g16-plus.yml. */
+/ {
+	/delete-node/ vcc5v0-otg-regulator;
+	/* OpenWrt's named GPIO export drives the existing GPIO0_A5 VBUS switch. */
+	usb_otg_vbus {
+		compatible = "gpio-export";
+		pinctrl-names = "default";
+		pinctrl-0 = <&vcc5v0_otg_en>;
+		otg-vbus {
+			gpio-export,name = "g16-otg-vbus";
+			gpio-export,output = <0>;
+			gpios = <&gpio0 RK_PA5 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};
+
+&usb_host0_xhci {
+	dr_mode = "otg";
+	usb-role-switch;
+	role-switch-default-mode = "peripheral";
+	nsy,userspace-role-switch;
+	/delete-property/ extcon;
+	/delete-property/ quirk-skip-phy-init;
+	status = "okay";
+};
+
+&usb2phy0_otg {
+	/* Do not let generic PHY power-on source VBUS in device mode. */
+	/delete-property/ phy-supply;
+	status = "okay";
+};

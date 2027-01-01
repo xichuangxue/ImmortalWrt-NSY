@@ -1,0 +1,161 @@
+#!/bin/sh
+# Operate only the G16 port at fcc00000.usb. Run as root via serial/SSH.
+
+SYS=/sys
+CONFIG=/sys/kernel/config
+FFS=/dev/usb-ffs/adb
+PID=/var/run/g16-adbd.pid
+ADBD=/usr/sbin/adbd
+LOCK=/var/lock/g16-usb-mode.lock
+
+die() { echo "usb-mode: $*" >&2; return 1; }
+
+port_paths() {
+    ROLE=
+    for path in "$SYS"/class/usb_role/*fcc00000*/role; do
+        [ -f "$path" ] || continue
+        [ -z "$ROLE" ] || { die 'Multiple fcc00000 role switches'; return 1; }
+        ROLE=$path
+    done
+    [ -n "$ROLE" ] && [ -w "$ROLE" ] || {
+        die 'Missing writable fcc00000 USB role switch; rebuild the dual-role kernel/DTS'
+        return 1
+    }
+    VBUS=$SYS/class/gpio/g16-otg-vbus/value
+    [ -w "$VBUS" ] || { die 'Missing g16-otg-vbus GPIO'; return 1; }
+    GADGET=$CONFIG/usb_gadget/g16_adb
+}
+
+mounted() { awk -v path="$1" '$2 == path { found=1 } END { exit !found }' /proc/mounts; }
+
+set_role() {
+    printf '%s\n' "$1" > "$ROLE" || return 1
+    tries=0
+    while [ "$(cat "$ROLE")" != "$1" ]; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 100 ] || { die "Timed out changing role to $1"; return 1; }
+        sleep 0.1
+    done
+}
+
+stop_adb() {
+    # Disconnect USB before closing FunctionFS endpoints.
+    if [ -f "$GADGET/UDC" ] && [ -n "$(cat "$GADGET/UDC")" ]; then
+        printf '\n' > "$GADGET/UDC" || return 1
+    fi
+    if [ -f "$PID" ]; then
+        if start-stop-daemon -K -t -q -p "$PID" -x "$ADBD"; then
+            start-stop-daemon -K -q -p "$PID" -x "$ADBD" || return 1
+        fi
+        tries=0
+        while start-stop-daemon -K -t -q -p "$PID" -x "$ADBD"; do
+            tries=$((tries + 1))
+            [ "$tries" -lt 50 ] || { die 'adbd did not stop'; return 1; }
+            sleep 0.1
+        done
+        rm -f "$PID"
+    fi
+    if mounted "$FFS"; then
+        umount "$FFS" || return 1
+    fi
+    # Keep our unbound configfs directories for the next switch.
+}
+
+start_adb() {
+    [ -x "$ADBD" ] || { die 'adbd is not installed'; return 1; }
+    [ -d "$CONFIG/usb_gadget" ] || {
+        mkdir -p "$CONFIG" && mount -t configfs configfs "$CONFIG"
+    } || return 1
+    mkdir -p "$GADGET" || return 1
+    # This daemon supplies FS/HS descriptors; retain USB3 support in host mode.
+    printf 'high-speed\n' > "$GADGET/max_speed" || return 1
+    printf '0x18d1\n' > "$GADGET/idVendor" || return 1
+    printf '0xd002\n' > "$GADGET/idProduct" || return 1
+    printf '0x0200\n' > "$GADGET/bcdUSB" || return 1
+    mkdir -p "$GADGET/strings/0x409" "$GADGET/configs/c.1/strings/0x409" || return 1
+    serial=$(tr -cd 'a-zA-Z0-9' < "$SYS/firmware/devicetree/base/serial-number" 2>/dev/null)
+    [ -n "$serial" ] || serial=$(awk '/^Serial/ {print $3}' /proc/cpuinfo)
+    [ -n "$serial" ] || serial=g16plus
+    printf '%s\n' "$serial" > "$GADGET/strings/0x409/serialnumber" || return 1
+    printf 'NSY\n' > "$GADGET/strings/0x409/manufacturer" || return 1
+    printf 'G16 Plus ADB\n' > "$GADGET/strings/0x409/product" || return 1
+    printf 'ADB\n' > "$GADGET/configs/c.1/strings/0x409/configuration" || return 1
+    # Board has its own power supply; the PC does not power the board.
+    printf '0xc0\n' > "$GADGET/configs/c.1/bmAttributes" || return 1
+    printf '2\n' > "$GADGET/configs/c.1/MaxPower" || return 1
+    mkdir -p "$GADGET/functions/ffs.adb" "$FFS" || return 1
+    [ -d "$GADGET/configs/c.1/ffs.adb" ] ||
+        ln -s "$GADGET/functions/ffs.adb" "$GADGET/configs/c.1/ffs.adb" || return 1
+    mount -t functionfs adb "$FFS" || return 1
+    # Close the mode-switch lock in the daemon, otherwise host switching blocks.
+    start-stop-daemon -S -q -b -m -p "$PID" -x "$ADBD" 9>&- || return 1
+    tries=0
+    until [ -e "$FFS/ep1" ] && [ -e "$FFS/ep2" ]; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 100 ] || { die 'adbd FunctionFS endpoints did not become ready'; return 1; }
+        sleep 0.1
+    done
+    UDC=
+    tries=0
+    while [ -z "$UDC" ]; do
+        for path in "$SYS"/class/udc/*fcc00000*; do
+            [ -d "$path" ] || continue
+            [ -z "$UDC" ] || { die 'Multiple fcc00000 UDCs'; return 1; }
+            UDC=${path##*/}
+        done
+        tries=$((tries + 1))
+        [ "$tries" -lt 100 ] || { die 'fcc00000 UDC did not appear'; return 1; }
+        [ -n "$UDC" ] || sleep 0.1
+    done
+    printf '%s\n' "$UDC" > "$GADGET/UDC"
+}
+
+switch_mode() {
+    # Both transitions first turn off the board's VBUS output.
+    printf '0\n' > "$VBUS" || return 1
+    stop_adb || return 1
+    case "$1" in
+        host)
+            set_role host || return 1
+            printf '1\n' > "$VBUS" || return 1
+            ;;
+        adb|device)
+            set_role device && start_adb || {
+                stop_adb
+                return 1
+            }
+            ;;
+        off) : ;;
+    esac
+    echo "usb-mode: $1 (fcc00000.usb)"
+}
+
+main() {
+    case "${1:-status}" in
+        status|host|adb|device|off) mode=${1:-status} ;;
+        *) echo 'Usage: usb-mode {status|host|adb|device|off}' >&2; return 2 ;;
+    esac
+    port_paths || return 1
+    if [ "$mode" = status ]; then
+        printf 'controller=fcc00000.usb role=%s vbus=%s\n' "$(cat "$ROLE")" "$(cat "$VBUS")"
+        if [ -f "$GADGET/UDC" ]; then
+            printf 'gadget_udc=%s\n' "$(cat "$GADGET/UDC")"
+        fi
+        if [ -f "$PID" ] && start-stop-daemon -K -t -q -p "$PID" -x "$ADBD"; then
+            echo 'adbd=running'
+        else
+            echo 'adbd=stopped'
+        fi
+        return 0
+    fi
+    [ "$(id -u)" -eq 0 ] || { die 'Run as root'; return 1; }
+    mkdir -p "${LOCK%/*}" "${PID%/*}" || return 1
+    exec 9> "$LOCK" || return 1
+    flock -w 15 9 || { die 'Another mode switch is running'; return 1; }
+    switch_mode "$mode"
+}
+
+# Used by the offline lifecycle tests; normal execution always runs main.
+if [ "${G16_USB_MODE_LIBRARY:-0}" != 1 ]; then
+    main "$@"
+fi

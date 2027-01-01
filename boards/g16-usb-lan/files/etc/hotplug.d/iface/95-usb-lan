@@ -1,0 +1,6 @@
+#!/bin/sh
+case "$INTERFACE:$ACTION" in
+    lan:ifup|lan:ifupdate)
+        /usr/bin/usb-lan scan </dev/null >/dev/null 2>&1 &
+        ;;
+esac

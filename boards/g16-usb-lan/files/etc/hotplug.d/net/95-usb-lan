@@ -1,0 +1,7 @@
+#!/bin/sh
+# hotplug scripts are sourced; isolate processing in another shell.
+case "$ACTION" in
+    add|move)
+        /usr/bin/usb-lan add "${INTERFACE:-$DEVICENAME}" </dev/null >/dev/null 2>&1 &
+        ;;
+esac

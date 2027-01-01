@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# Default at each boot; a runtime switch to host lasts until reboot.
+START=95
+STOP=10
+
+start() {
+    /usr/bin/usb-mode adb
+}
+
+stop() {
+    /usr/bin/usb-mode off
+}

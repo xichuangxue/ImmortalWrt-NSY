@@ -1,0 +1,110 @@
+#!/bin/sh
+# Attach supported physical USB Ethernet adapters to the existing LAN.
+
+SYS=/sys
+NETWORK=lan
+FUNCTIONS=/lib/functions.sh
+
+log() { logger -t usb-lan "$*"; }
+
+eligible() {
+    case "$1" in ''|*[!a-zA-Z0-9_.:-]*) return 1 ;; esac
+    [ -d "$SYS/class/net/$1" ] || return 1
+    [ "$(cat "$SYS/class/net/$1/type" 2>/dev/null)" = 1 ] || return 1
+    path=$(readlink -f "$SYS/class/net/$1/device") || return 1
+    # Physical USB interface only: do not match WLAN, platform Ethernet or gadget.
+    [ "$(readlink -f "$path/subsystem")" = "$SYS/bus/usb" ] || return 1
+    driver=$(basename "$(readlink -f "$path/driver")")
+    case "$driver" in
+        r8152|ax88179_178a) : ;;
+        cdc_ether)
+            # RTL8152/8153 can enumerate in their CDC Ethernet configuration.
+            [ "$(cat "${path%/*}/idVendor" 2>/dev/null)" = 0bda ] || return 1
+            case "$(cat "${path%/*}/idProduct" 2>/dev/null)" in
+                8152|8153) : ;; *) return 1 ;;
+            esac
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+check_interface_assignment() {
+    local section="$1" member members
+    [ "$section" != "$NETWORK" ] || return 0
+    config_get members "$section" device
+    for member in $members; do
+        [ "$member" != "$dev" ] || protected=1
+    done
+    config_get members "$section" ifname
+    for member in $members; do
+        [ "$member" != "$dev" ] || protected=1
+    done
+    return 0
+}
+
+configured_elsewhere() {
+    . "$FUNCTIONS"
+    config_load network
+    protected=0
+    config_foreach check_interface_assignment interface
+    [ "$protected" = 1 ]
+}
+
+attach() {
+    dev=$1
+    eligible "$dev" || return 0
+    if configured_elsewhere; then
+        log "skip $dev: explicitly assigned to another network"
+        return 0
+    fi
+    bridge=$(ubus call "network.interface.$NETWORK" status 2>/dev/null | jsonfilter -e '@.device')
+    [ -n "$bridge" ] && [ -d "$SYS/class/net/$bridge/bridge" ] || return 1
+    master=$(readlink -f "$SYS/class/net/$dev/master" 2>/dev/null) || master=
+    if [ -n "$master" ] && [ "${master##*/}" != "$bridge" ]; then
+        log "skip $dev: already attached to ${master##*/}"
+        return 0
+    fi
+    ip link set dev "$dev" up || return 1
+    # Let netifd own the dynamic bridge member. No UCI writes on every insertion.
+    ubus call "network.interface.$NETWORK" add_device "{\"name\":\"$dev\"}" >/dev/null || return 1
+    tries=0
+    while [ "$(basename "$(readlink -f "$SYS/class/net/$dev/master" 2>/dev/null)")" != "$bridge" ]; do
+        [ -d "$SYS/class/net/$dev" ] || return 0
+        tries=$((tries + 1))
+        [ "$tries" -lt 30 ] || { log "failed to attach $dev to $bridge"; return 1; }
+        sleep 0.1
+    done
+    log "attached $dev ($driver) to $bridge; addresses/DHCP supplied by $NETWORK"
+}
+
+scan() {
+    for entry in "$SYS"/class/net/*; do
+        [ -d "$entry" ] || continue
+        attach "${entry##*/}" || log "not ready: ${entry##*/}; retry on next LAN event"
+    done
+}
+
+main() {
+    case "${1:-status}" in
+        status)
+            echo "drivers=r8152,ax88179_178a (Realtek CDC fallback) network=$NETWORK"
+            for entry in "$SYS"/class/net/*; do
+                dev=${entry##*/}
+                eligible "$dev" || continue
+                echo "$dev driver=$driver master=$(basename "$(readlink -f "$entry/master" 2>/dev/null)")"
+                ip link show dev "$dev"
+            done
+            return 0 ;;
+        add|scan) : ;;
+        *) echo 'Usage: usb-lan {status|scan|add INTERFACE}' >&2; return 2 ;;
+    esac
+    [ "$(id -u)" = 0 ] || return 1
+    mkdir -p /var/lock || return 1
+    exec 9>/var/lock/usb-lan.lock || return 1
+    flock -w 10 9 || return 1
+    case "$1" in add) attach "${2:-}" ;; scan) scan ;; esac
+}
+
+if [ "${G16_USB_LAN_LIBRARY:-0}" != 1 ]; then
+    main "$@"
+fi

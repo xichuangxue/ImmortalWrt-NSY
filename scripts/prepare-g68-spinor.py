@@ -2,6 +2,7 @@
 """Install G68 SPI NOR board support in an OpenWrt checkout."""
 
 import argparse
+import json
 from pathlib import Path
 import re
 import shutil
@@ -27,14 +28,17 @@ def main():
     dts = args.dts or repo / "dts/rk3568-nsy-g68-plus-spiNor.dts"
     dts_text = dts.read_text(encoding="utf-8")
     for required in ('"nsy,g68-plus"', 'compatible = "jedec,spi-nor";',
-                     'root=/dev/mtdblock6', 'rootfstype=squashfs',
-                     'reg = <0x01400000 0x01800000>;',
-                     'reg = <0x02c00000 0x00080000>;',
-                     'reg = <0x02c80000 0x01380000>;'):
+                     'root=/dev/mtdblock3', 'rootfstype=squashfs'):
         if required not in dts_text:
             parser.error(f"Review SPI NOR partition/boot changes: missing {required}")
     if 'compatible = "spi-nand";' in dts_text or "ubi.mtd=" in dts_text:
         parser.error("Expected a SPI NOR DTS with a squashfs MTD root filesystem")
+    layout = json.loads((board / "layout.json").read_text(encoding="utf-8"))
+    for part in layout["partitions"]:
+        pattern = (rf'label = "{re.escape(part["name"])}";\s*'
+                   rf'reg = <0x{part["offset"]:08x} 0x{part["size"]:08x}>;')
+        if not re.search(pattern, dts_text):
+            parser.error(f"DTS partition {part['name']} differs from layout.json")
 
     target_mk = target / "Makefile"
     target_text = target_mk.read_text(encoding="utf-8")
@@ -100,7 +104,7 @@ def main():
     write_text(image_makefile, image_text)
     print(f"Installed SPI NOR DTS: {dts_dest}")
     print(f"Configured SPI NOR and squashfs: {kernel_config}")
-    print("G68 outputs: raw Image, board.dtb and rootfs.squashfs")
+    print("G68 outputs: raw Image, board.dtb and rootfs.squashfs; workflow packs the 64 MiB NOR/FIT image")
 
 
 if __name__ == "__main__":

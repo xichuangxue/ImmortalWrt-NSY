@@ -11,4 +11,5 @@
   UBINIZE_PARTS :=
   FILESYSTEMS := squashfs
   IMAGES := rootfs.squashfs
-  IMAGE/rootfs.squashfs := append-rootfs | check-size 19968k
+  # The 47 MiB rootfs MTD partition reserves at least 4 MiB for JFFS2 overlay.
+  IMAGE/rootfs.squashfs := append-rootfs | check-size 44032k

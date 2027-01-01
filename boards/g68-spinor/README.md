@@ -1,45 +1,122 @@
-# G68 SPI NOR workflow
+# G68 W25Q512 SPI NOR workflow
 
-在 GitHub Actions 中选择 `nsy-g68-plus-spinor`，点击 **Run workflow**。使用 Ubuntu 22.04 runner 和自动提供的 `GITHUB_TOKEN`。
+在 Actions 选择 `nsy-g68-plus-spinor`，点击 **Run workflow**。目标是已更换
+W25Q512 的 64MiB SPI NOR；runner 为 Ubuntu 22.04，发布使用自带的 GITHUB_TOKEN。
 
-## 提交文件
-
-- `.github/workflows/nsy-g68-plus-spinor.yml`
-- `configs/g68-plus-spinor.config`
-- `dts/rk3568-nsy-g68-plus-spiNor.dts`（注意文件名中的大小写）
-- `scripts/prepare-g68-spinor.py`
-- `boards/g68-spinor/image.mk`
-- `boards/g68-spinor/kernel.config`
-- `boards/g68-spinor/README.md`
-
-还需保留仓库中已有的 `diy-mini.sh`、`scripts/init-settings.sh`、`scripts/preset-clash-core.sh`、`configfiles/` 及 `patches/bd-one/010-binutils-host-zstd.patch`。
-
-## 构建方式
-
-应用配置基于 `configs/g68-plus-spinand.config`，关闭 NAND capability、ubi-utils、UBIFS extroot/security 选项。原有应用选择保留，根文件系统为 squashfs。
-
-准备脚本在编译前原样复制指定 DTS 到克隆源码的 `rk3568-nsy-g68-plus.dts`，合并 NOR/MTD/squashfs 内核选项，并修改 `Device/nsy_g68-plus` 的 `armv8.mk` 镜像规则，生成裸内核、独立 DTB 和直接用于 NOR 的 squashfs 分区文件。
-
-OpenClash 核心和数据库仅在启用 `luci-app-openclash` 时预装。工具链缓存和 Release 标签使用 SPI NOR 专属前缀。
-
-## 产物与分区
-
-| 上传文件 | 格式 | NOR 偏移 | 分区上限 |
-| --- | --- | --- | --- |
-| `Image` | 裸 ARM64 内核，用 `booti` 启动 | `0x01400000` | 24 MiB |
-| `board.dtb` | 使用指定 DTS 编译的独立 DTB | `0x02c00000` | 512 KiB |
-| `rootfs.squashfs` | squashfs 根文件系统 | `0x02c80000` | 19.5 MiB |
-
-三者均上传至 Actions Artifact 和 Release，同时提供输入/最终配置、DTS、源码修改记录及 `g68-spinor-sha256sums`。
-
-以上偏移来自输入 DTS，其 Flash 总容量为 64 MiB。应用较多时可能超出 19.5 MiB rootfs 分区；构建会执行大小检查，需精简 `configs/g68-plus-spinor.config` 中的应用或重新规划硬件实际可用空间后再编译。内核和 DTB 同样检查各自上限。
-
-已有启动程序需要识别本板 SPI NOR，将 `Image` 和 `board.dtb` 加载到不重叠的内存区域后使用 `booti` 启动，并传递 DTS 中的参数：
+## 上传到 GitHub 的文件
 
 ```text
-console=ttyS2,1500000 root=/dev/mtdblock6 rootfstype=squashfs rootwait ro
+.github/workflows/nsy-g68-plus-spinor.yml
+configs/g68-plus-spinor.config
+dts/rk3568-nsy-g68-plus-spiNor.dts
+scripts/prepare-g68-spinor.py
+scripts/pack-g68-spinor.py
+tests/test_g68_spinor.py
+boards/g68-spinor/image.mk
+boards/g68-spinor/kernel.config
+boards/g68-spinor/layout.json
+boards/g68-spinor/source.json
+boards/g68-spinor/vendor-bootloader.bin.gz
+boards/g68-spinor/factory.bin
+boards/g68-spinor/README.md
 ```
 
-`mtdblock6` 依赖 DTS 中的分区顺序以及没有其他 MTD 设备在它之前注册，实机需核对 `/proc/mtd`。工作流提供三个分区产物，启动程序沿用已适配的 SPI NOR loader/U-Boot。
+还需保留原项目的 diy-mini.sh、scripts/init-settings.sh、scripts/preset-clash-core.sh、
+configfiles/ 和 patches/bd-one/010-binutils-host-zstd.patch。
+不需要将整个 32MiB 原厂备份上传；提取出的启动前缀压缩后约 1.1MB。
 
-本工作流尚未完成 GitHub 编译及 G68 实机启动验证。
+## 新增完整镜像
+
+编译后新增以下文件，并同时上传至 Artifact 和 Release：
+
+- `immortalwrt-rockchip-armv8-nsy_g68-plus-squashfs-sysupgrade.img`
+- 同名 `.img.gz`
+- 同名前缀的 `.boot.itb`：压缩内核和新 DTB 组成的启动 FIT。
+- 同名前缀的 `.manifest.json`：分区布局、来源、组件 SHA256、离线验证结果。
+
+继续提供独立的 Image、board.dtb、rootfs.squashfs，以及配置、DTS、来源和校验文件。
+IMG 解压后严格为 **67108864 字节**，包含 GPT、原厂启动程序、当前 OpenWrt 内核与
+DTB、squashfs、原板 Factory 校准数据及可写 overlay 预留空间。
+它是 SPI NOR **整片烧录原始镜像**，用于烧录器或已确认支持整片写入的 Loader 工具。
+文件名中的 sysupgrade 不表示已适配 LuCI 或命令行 sysupgrade；本次没有修改平台在线升级脚本。
+
+## 原厂启动方式
+
+输入是用户提供的 `7916-read.bin` 和 `NSY-3568-Uart-powerOn.log`。
+原备份为 32MiB，SHA256：
+
+```text
+e65e17db48e49de59ee3da7858f0582f6fd5e0bb26c2df65116a4ea6f56dd064
+```
+
+日志和原始 GPT 一致确认：loader 位于 0～1MiB，U-Boot 位于 1～3MiB，
+Linux boot FIT 从 `0x00300000` 开始。原厂 kernel 使用 LZMA，FIT 将 DTB 和压缩内核
+存放为外部组件，并用 SHA256 校验。启动介质布局采用 SPI NOR 的 GPT/FIT 格式。
+
+`vendor-bootloader.bin.gz` 是原备份前 3MiB 的压缩副本，其中保留 DDR/SPL、
+U-Boot、ATF/OP-TEE。打包时只重建前 34 个扇区的 MBR/GPT 元数据，后续启动代码逐字节保留。
+Linux FIT 沿用 /configurations/conf、fdt/kernel 组件名称和外部数据位置格式，
+包含 Rockchip 使用的根节点 totalsize，并设置压缩类型和组件 SHA256。
+LZMA 流与原厂一样使用 0x5d 属性字节和未知长度/EOS 编码。
+
+内核加载地址为 0x02000000 加 ARM64 Image 头部 text_offset，
+DTB 加载地址为原厂使用的 0x08300000；打包器检查内核与该保留区域没有重叠。
+用户已确认新芯片为 W25Q512，并确认原厂 boot 支持该芯片；新完整镜像仍需实机启动验证。
+
+参考：[Rockchip FIT totalsize 读取](https://github.com/rockchip-linux/u-boot/blob/next-dev/common/image-fit.c)、
+[Rockchip LZMA 解压实现](https://github.com/rockchip-linux/u-boot/blob/next-dev/lib/lzma/LzmaTools.c)。
+
+## 64MiB NOR 分区
+
+布局定义为 layout.json。准备脚本核对 DTS，最终打包器再次核对**已编译 DTB**中的分区。
+所有边界按 64KiB 对齐，主备 GPT 均按新容量生成并校验。
+
+| MTD 顺序 | 名称 | 起始偏移 | 大小 | 用途 |
+| --- | --- | --- | --- | --- |
+| 0 | loader | 0x00000000 | 1MiB | 原厂 DDR/SPL 和主 GPT，Linux 只读 |
+| 1 | uboot | 0x00100000 | 2MiB | 原厂 U-Boot/ATF/OP-TEE，Linux 只读 |
+| 2 | boot | 0x00300000 | 13MiB | 当前编译内核的 LZMA FIT，内含新 DTB |
+| 3 | rootfs | 0x01000000 | 47MiB | squashfs 加首次启动生成的 JFFS2 overlay |
+| 后续 | Factory | 0x03f00000 | 64KiB | 原板校准数据，Linux 只读 |
+| 后续 | reserved | 0x03f10000 | 896KiB | 预留，Linux 只读 |
+| 后续 | gpt-backup | 0x03ff0000 | 64KiB | 备份 GPT，Linux 只读 |
+
+rootfs_data 会由 OpenWrt MTD squashfs 分割器动态生成，其后的实际 MTD 编号可能后移。
+rootfs 本身为 mtdblock3，bootargs 更新为：
+
+```text
+console=ttyS2,1500000 root=/dev/mtdblock3 rootfstype=squashfs rootwait ro
+```
+
+启用 UART2，关闭与 ttyS2 冲突的厂商 FIQ debugger。
+关闭命令行 MTD 分区解析，避免原厂 U-Boot 追加的旧 mtdparts 覆盖 DTB 新布局。
+内核内置 SPI NOR/SFC/MTD/squashfs/JFFS2 和 rootfs_data 分割支持；根文件系统使用 squashfs。
+关闭 4KiB 擦除优先选项，采用布局对应的 64KiB 擦除边界。
+
+FIT 整体不超过 13MiB，位于前 16MiB 地址空间。
+独立 raw Image 的检查上限仍为 24MiB；FIT 的 13MiB 是压缩后的限制。
+47MiB rootfs 分区至少保留 **4MiB overlay**，所以 squashfs 文件最大 43MiB；超出会明确失败，
+需要减少应用后重新编译，不会静默删除应用或截断文件。
+打包器在 squashfs 之后的 64KiB 边界放置 OpenWrt 首次初始化标记，其余空闲字节填 0xff。
+
+Factory 从原备份 0x01fe0000 原样迁移至 0x03f00000，其前 4096 字节与用户已提取的
+mt7916_eeprom.bin 一致。镜像携带原板校准数据；其他实物板应使用各自的 Factory。
+原厂 ParamBackup、Config_new、modules、buginfo 不复制到新系统。
+
+## 已完成的验证与边界
+
+- 原厂启动前缀及 Factory 的长度、来源 SHA256，启动前缀中 FIT 各组件 SHA256。
+- 输出严格 64MiB；主/备 GPT 表头和数组 CRC、范围、重叠、镜像与 DTB 布局一致性。
+- 新 FIT 的外部组件、LZMA 解压回读、内核和 DTB 地址范围。
+- 原厂启动代码、rootfs、Factory 写入后逐字节比较，输出文件回读及 gzip 解压回读。
+- 自动测试覆盖错误 DTB、旧 root 参数、错误格式、损坏 GPT/FIT、rootfs 超限。
+- workflow 另用 unsquashfs 检查真实 rootfs，用 mkimage 解析生成的 FIT。
+
+本地命令：
+
+```text
+python -m unittest discover -s tests -p test_g68_spinor.py -v
+```
+
+以上属于离线格式验证，GitHub 完整编译和 W25Q512 板端启动尚未执行。
+完整 IMG 会覆盖对应 NOR 内容，应用配置采用全新 squashfs/JFFS2 布局。

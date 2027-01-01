@@ -1,0 +1,26 @@
+{
+  "source_file": "7916-read.bin",
+  "source_size": 33554432,
+  "source_sha256": "e65e17db48e49de59ee3da7858f0582f6fd5e0bb26c2df65116a4ea6f56dd064",
+  "reference_log": "NSY-3568-Uart-powerOn.log",
+  "original_flash_size": 33554432,
+  "target_flash_size": 67108864,
+  "bootloader_prefix": {
+    "offset": 0,
+    "size": 3145728,
+    "sha256": "edd0340683795cd30e0f763a93e1f1392ea98a8209a8bb0909840bd4e18c8bee",
+    "stored_file": "vendor-bootloader.bin.gz",
+    "note": "Factory loader/SPL plus U-Boot/ATF/OP-TEE; only GPT area is rebuilt during packing"
+  },
+  "factory": {
+    "source_offset": 33423360,
+    "size": 65536,
+    "sha256": "eedd977515e7e6003bbb2c4c16e8bbaac8668c2578044cf2cd1516a29d8e5150",
+    "target_offset": 66060288,
+    "stored_file": "factory.bin",
+    "note": "Original board calibration; first 4096 bytes match the supplied mt7916_eeprom.bin"
+  },
+  "boot_flow": "SPL loads U-Boot FIT at 0x100000; U-Boot boot_fit loads Linux FIT from GPT boot at 0x300000",
+  "hardware_validation": "User confirmed W25Q512 and vendor boot support. Original 32 MiB boot log verified; new OpenWrt full NOR image still requires hardware boot validation.",
+  "target_chip": "W25Q512, 64 MiB"
+}

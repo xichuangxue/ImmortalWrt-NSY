@@ -1,0 +1,14 @@
+{
+  "flash_size": 67108864,
+  "erase_size": 65536,
+  "minimum_overlay_size": 4194304,
+  "partitions": [
+    {"name": "loader", "offset": 0, "size": 1048576, "read_only": true},
+    {"name": "uboot", "offset": 1048576, "size": 2097152, "read_only": true},
+    {"name": "boot", "offset": 3145728, "size": 13631488},
+    {"name": "rootfs", "offset": 16777216, "size": 49283072},
+    {"name": "Factory", "offset": 66060288, "size": 65536, "read_only": true},
+    {"name": "reserved", "offset": 66125824, "size": 917504, "read_only": true},
+    {"name": "gpt-backup", "offset": 67043328, "size": 65536, "read_only": true}
+  ]
+}

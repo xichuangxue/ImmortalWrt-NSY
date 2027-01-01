@@ -314,7 +314,8 @@ jobs:
             Source: ${{ env.REPO_URL }} @ ${{ env.SOURCE_COMMIT }}
             Config: configs/g68-plus-spinor.config
             DTS: dts/rk3568-nsy-g68-plus-spiNor.dts
-            Includes a complete 64 MiB W25Q512 raw NOR IMG/IMG.GZ with vendor bootloader, kernel+DTB FIT and squashfs.
+            Includes a complete 64 MiB W25Q512 raw NOR IMG/IMG.GZ with binary-patched vendor SPL/U-Boot for ef6020, kernel+DTB FIT and squashfs.
+            Linux FIT load/entry uses the vendor U-Boot decompression address 0x00280000; DTB load is 0x08300000.
             Standalone Image, board.dtb, rootfs.squashfs and boot.itb are also included.
             Layout: vendor loader+U-Boot 3 MiB; boot FIT 13 MiB; rootfs+overlay 47 MiB; Factory/reserved/GPT 1 MiB.
             Original Factory calibration is preserved; at least 4 MiB is reserved for JFFS2 overlay.

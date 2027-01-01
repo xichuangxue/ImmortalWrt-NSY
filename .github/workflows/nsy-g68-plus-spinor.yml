@@ -91,6 +91,9 @@ jobs:
           date -Is
           df -hT
 
+      - name: Validate NOR Image Builder
+        run: python3 -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p test_g68_spinor.py -v
+
       - name: Clone Source Code
         run: |
           mkdir -p "$GITHUB_WORKSPACE/workdir"
@@ -137,15 +140,15 @@ jobs:
               sha256sum < "$GITHUB_WORKSPACE/$DIY_SCRIPT"
               sha256sum < "$GITHUB_WORKSPACE/$DTS_FILE"
               sha256sum < "$GITHUB_WORKSPACE/scripts/prepare-g68-spinor.py"
-              sha256sum < "$GITHUB_WORKSPACE/boards/g68-spinor/kernel.config"
-              sha256sum < "$GITHUB_WORKSPACE/boards/g68-spinor/image.mk"
+              sha256sum < "$GITHUB_WORKSPACE/scripts/pack-g68-spinor.py"
+              find "$GITHUB_WORKSPACE/boards/g68-spinor" -type f -print0 | sort -z | xargs -0 sha256sum
               sha256sum < "$GITHUB_WORKSPACE/patches/bd-one/010-binutils-host-zstd.patch"
               for feed in packages luci routing telephony; do
                 git -C "feeds/$feed" rev-parse HEAD
               done
             } | sha256sum | cut -d ' ' -f1
           )
-          echo "cache_key=g68-spinor-host-v1-$cache_digest" >> "$GITHUB_OUTPUT"
+          echo "cache_key=g68-spinor-host-v2-$cache_digest" >> "$GITHUB_OUTPUT"
 
       - name: Restore Build Cache
         id: build_cache
@@ -240,15 +243,15 @@ jobs:
           for array_name in kernels dtbs rootfs kernel_configs; do
             declare -n files_ref="$array_name"
             if [ "${#files_ref[@]}" -ne 1 ] || [ ! -s "${files_ref[0]}" ]; then
-              echo "::error::Missing or ambiguous $array_name output. Check image size warnings: kernel=24 MiB, DTB=512 KiB, rootfs=19.5 MiB."
+              echo "::error::Missing or ambiguous $array_name output. Limits: raw kernel=24 MiB, DTB=512 KiB, squashfs=43 MiB plus at least 4 MiB overlay."
               exit 1
             fi
             unset -n files_ref
           done
-          for option in CONFIG_MTD CONFIG_MTD_BLOCK CONFIG_MTD_OF_PARTS CONFIG_MTD_SPI_NOR CONFIG_SPI_MEM CONFIG_SPI_ROCKCHIP_SFC CONFIG_SQUASHFS; do
+          for option in CONFIG_MTD CONFIG_MTD_BLOCK CONFIG_MTD_OF_PARTS CONFIG_MTD_SPI_NOR CONFIG_SPI_MEM CONFIG_SPI_ROCKCHIP_SFC CONFIG_SQUASHFS CONFIG_MTD_SPLIT_SQUASHFS_ROOT CONFIG_JFFS2_FS; do
             grep -qx "$option=y" "${kernel_configs[0]}"
           done
-          for option in CONFIG_MTD_SPI_NAND CONFIG_MTD_UBI CONFIG_UBIFS_FS; do
+          for option in CONFIG_MTD_SPI_NAND CONFIG_MTD_UBI CONFIG_UBIFS_FS CONFIG_MTD_CMDLINE_PARTS CONFIG_MTD_SPI_NOR_USE_4K_SECTORS; do
             ! grep -Eq "^$option=[ym]$" "${kernel_configs[0]}"
           done
           check_size() {
@@ -261,19 +264,33 @@ jobs:
           }
           check_size "${kernels[0]}" $((0x01800000))
           check_size "${dtbs[0]}" $((0x00080000))
-          check_size "${rootfs[0]}" $((0x01380000))
+          check_size "${rootfs[0]}" $((43 * 1024 * 1024))
           cp "${kernels[0]}" "$release_path/Image"
           cp "${dtbs[0]}" "$release_path/board.dtb"
           cp "${rootfs[0]}" "$release_path/rootfs.squashfs"
+          unsquashfs -s "$release_path/rootfs.squashfs"
+          # Raw NOR needs the vendor SPI loader and a boot_fit-compatible FIT,
+          # rather than the SD/eMMC pine64-img disk layout.
+          export SOURCE_DATE_EPOCH=$(git -C "$OPENWRT_PATH" show -s --format=%ct HEAD)
+          python3 "$GITHUB_WORKSPACE/scripts/pack-g68-spinor.py" \
+            --kernel "$release_path/Image" \
+            --dtb "$release_path/board.dtb" \
+            --rootfs "$release_path/rootfs.squashfs" \
+            --source-commit "$SOURCE_COMMIT" \
+            --output "$release_path/immortalwrt-rockchip-armv8-nsy_g68-plus-squashfs-sysupgrade.img"
+          # Independent U-Boot host-tool parsing of the generated FIT.
+          mkimage -l "$release_path/immortalwrt-rockchip-armv8-nsy_g68-plus-squashfs-sysupgrade.boot.itb"
           cp "$GITHUB_WORKSPACE/$DTS_FILE" "$release_path/"
           cp "$GITHUB_WORKSPACE/$CONFIG_FILE" "$release_path/input.config"
           cp "$OPENWRT_PATH/.config" "$release_path/build.config"
           cp "${kernel_configs[0]}" "$release_path/kernel-build.config"
           cp "$GITHUB_WORKSPACE/boards/g68-spinor/README.md" "$release_path/FLASH-NOTES.txt"
+          cp "$GITHUB_WORKSPACE/boards/g68-spinor/layout.json" "$release_path/flash-layout.json"
+          cp "$GITHUB_WORKSPACE/boards/g68-spinor/source.json" "$release_path/bootloader-source.json"
           git -C "$OPENWRT_PATH" diff -- target/linux/rockchip toolchain/binutils/Makefile > "$release_path/source-changes.patch"
           printf '%s\n' "$REPO_URL" "$SOURCE_COMMIT" > "$release_path/source-version.txt"
           cd "$release_path"
-          sha256sum Image board.dtb rootfs.squashfs > g68-spinor-sha256sums
+          find . -maxdepth 1 -type f ! -name g68-spinor-sha256sums -printf '%f\0' | sort -z | xargs -0 sha256sum > g68-spinor-sha256sums
           echo "FIRMWARE_PATH=$release_path" >> "$GITHUB_ENV"
 
       - name: Upload Firmware To Artifact
@@ -297,9 +314,12 @@ jobs:
             Source: ${{ env.REPO_URL }} @ ${{ env.SOURCE_COMMIT }}
             Config: configs/g68-plus-spinor.config
             DTS: dts/rk3568-nsy-g68-plus-spiNor.dts
-            Includes raw ARM64 Image, board.dtb and rootfs.squashfs.
-            Flash layout: 64 MiB NOR; kernel=24 MiB, DTB=512 KiB, rootfs=19.5 MiB.
-            See FLASH-NOTES.txt for partition offsets and boot arguments.
+            Includes a complete 64 MiB W25Q512 raw NOR IMG/IMG.GZ with vendor bootloader, kernel+DTB FIT and squashfs.
+            Standalone Image, board.dtb, rootfs.squashfs and boot.itb are also included.
+            Layout: vendor loader+U-Boot 3 MiB; boot FIT 13 MiB; rootfs+overlay 47 MiB; Factory/reserved/GPT 1 MiB.
+            Original Factory calibration is preserved; at least 4 MiB is reserved for JFFS2 overlay.
+            This is a programmer/MTD image; the filename does not enable LuCI sysupgrade support.
+            See FLASH-NOTES.txt and flash-layout.json for offsets and boot arguments.
 
       - name: Check Space Usage
         if: always()

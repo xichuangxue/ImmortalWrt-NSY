@@ -971,6 +971,8 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&fspi_pins>;
 	status = "okay";
+	/* Linux 6.6 SFC DMA mishandles non-word-aligned JFFS2 writes. */
+	rockchip,sfc-no-dma;
 
 	/* 64 MiB SPI NOR; the JEDEC ID/SFDP determines the chip geometry. */
 	flash@0 {

@@ -92,12 +92,25 @@ class NorImageTests(unittest.TestCase):
         fit = nor.make_fit(self.kernel, self.dtb, 1700000000)
         nodes = nor.verify_fit(fit)
         self.assertEqual(int.from_bytes(nodes["/"]["totalsize"], "big"), len(fit))
-        self.assertEqual(nodes["/images/kernel"]["load"], struct.pack(">I", 0x02080000))
+        self.assertEqual(nodes["/images/kernel"]["load"], struct.pack(">I", 0x00280000))
+        self.assertEqual(nodes["/images/kernel"]["entry"], struct.pack(">I", 0x00280000))
         self.assertEqual(nodes["/images/fdt"]["load"], struct.pack(">I", 0x08300000))
         self.assertEqual(nor.fit_payload(fit, nodes["/images/fdt"]), self.dtb)
         import lzma
         self.assertEqual(lzma.decompress(nor.fit_payload(fit, nodes["/images/kernel"])), self.kernel)
         self.assertEqual(fit, nor.make_fit(self.kernel, self.dtb, 1700000000))
+
+    def test_zero_text_offset_keeps_vendor_decompression_source(self):
+        # Linux 6.6 uses TEXT_OFFSET=0. Its FIT still needs the vendor's
+        # decompression address, before U-Boot aligns the final entry to 2MiB.
+        kernel = bytearray(self.kernel)
+        struct.pack_into('<Q', kernel, 8, 0)
+        fit = nor.make_fit(bytes(kernel), self.dtb, 1700000000)
+        nodes = nor.verify_fit(fit)
+        self.assertEqual(nodes['/images/kernel']['load'], struct.pack('>I', 0x00280000))
+        self.assertEqual(nodes['/images/kernel']['entry'], struct.pack('>I', 0x00280000))
+        import lzma
+        self.assertEqual(lzma.decompress(nor.fit_payload(fit, nodes['/images/kernel'])), bytes(kernel))
 
     def test_reject_wrong_partition_and_root_device(self):
         nodes = {p: props.copy() for p, props in self.nodes.items()}

@@ -22,7 +22,7 @@
 
 	chosen: chosen {
 		stdout-path = "serial2:1500000n8";
-		bootargs = "console=ttyS2,1500000 root=/dev/mtdblock6 rootfstype=squashfs rootwait ro";
+		bootargs = "console=ttyS2,1500000 root=/dev/mtdblock3 rootfstype=squashfs rootwait ro";
 	};
 
 	fiq-debugger {
@@ -35,7 +35,7 @@
 		interrupts = <GIC_SPI 252 IRQ_TYPE_LEVEL_LOW>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&uart2m0_xfer>;
-		status = "okay";
+		status = "disabled";
 	};
 
 	debug: debug@fd904000 {
@@ -985,43 +985,44 @@
 			#address-cells = <1>;
 			#size-cells = <1>;
 
-			/* Keep the first 8 MiB for the Rockchip boot loader. */
 			partition@0 {
 				label = "loader";
-				reg = <0x00000000 0x00800000>;
+				reg = <0x00000000 0x00100000>;
 				read-only;
 			};
 
-			partition@800000 {
+			partition@100000 {
 				label = "uboot";
-				reg = <0x00800000 0x00400000>;
+				reg = <0x00100000 0x00200000>;
 				read-only;
 			};
 
-			partition@c00000 {
-				label = "trust";
-				reg = <0x00c00000 0x00400000>;
-				read-only;
+			partition@300000 {
+				label = "boot";
+				reg = <0x00300000 0x00d00000>;
 			};
 
 			partition@1000000 {
-				label = "misc";
-				reg = <0x01000000 0x00400000>;
-			};
-
-			partition@1400000 {
-				label = "kernel";
-				reg = <0x01400000 0x01800000>;
-			};
-
-			partition@2c00000 {
-				label = "dtb";
-				reg = <0x02c00000 0x00080000>;
-			};
-
-			partition@2c80000 {
 				label = "rootfs";
-				reg = <0x02c80000 0x01380000>;
+				reg = <0x01000000 0x02f00000>;
+			};
+
+			partition@3f00000 {
+				label = "Factory";
+				reg = <0x03f00000 0x00010000>;
+				read-only;
+			};
+
+			partition@3f10000 {
+				label = "reserved";
+				reg = <0x03f10000 0x000e0000>;
+				read-only;
+			};
+
+			partition@3ff0000 {
+				label = "gpt-backup";
+				reg = <0x03ff0000 0x00010000>;
+				read-only;
 			};
 		};
 	};

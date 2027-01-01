@@ -109,6 +109,11 @@ jobs:
         ./scripts/feeds update -a
         ./scripts/feeds install -a
 
+    - name: Prepare G16 USB ADB and Ethernet Support
+      run: |
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-adb.py" "$OPENWRT_PATH"
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-lan.py" "$OPENWRT_PATH"
+
     - name: Generate Variables
       id: variable
       run: |
@@ -130,26 +135,28 @@ jobs:
       uses: HiGarfield/cachewrtbuild@main
       with:
         ccache: false
-        mixkey: ${{ env.SOURCE_REPO }}-${{ env.REPO_BRANCH }}-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}
+        mixkey: ${{ env.SOURCE_REPO }}-${{ env.REPO_BRANCH }}-${{ env.DEVICE_TARGET }}-${{ env.DEVICE_SUBTARGET }}-g16-usb-${{ hashFiles('boards/g16-usb-adb/**', 'boards/g16-usb-lan/**', 'scripts/prepare-g16-usb-adb.py', 'scripts/prepare-g16-usb-lan.py', 'configs/g16-plus-docker.config') }}
         prefix: ${{ env.OPENWRT_PATH }}
 
     - name: Load Custom Configuration
       run: |
         df -hT
-        [ -e files ] && mv files $OPENWRT_PATH/files
-        [ -e $CONFIG_FILE ] && mv $CONFIG_FILE $OPENWRT_PATH/.config
+        if [ -d files ]; then
+          mkdir -p "$OPENWRT_PATH/files"
+          cp -a files/. "$OPENWRT_PATH/files/"
+        fi
+        cp "$CONFIG_FILE" "$OPENWRT_PATH/.config"
         chmod +x $GITHUB_WORKSPACE/scripts/*.sh
         chmod +x $DIY_SCRIPT
         cd $OPENWRT_PATH
-        DTS_SRC="$GITHUB_WORKSPACE/dts/rk3568-nsy-g16-plus.dts"
-        DTS_DST="$OPENWRT_PATH/target/linux/rockchip/files/arch/arm64/boot/dts/rockchip/rk3568-nsy-g16-plus.dts"
-        test -f "$DTS_SRC"
-        test -f "$DTS_DST"
-        cp "$DTS_SRC" "$DTS_DST"
-        cmp "$DTS_SRC" "$DTS_DST"
-        sha256sum "$DTS_DST"  
         $GITHUB_WORKSPACE/$DIY_SCRIPT
         $GITHUB_WORKSPACE/scripts/preset-clash-core.sh $CLASH_KERNEL
+        # Reapply after the generic overlay and DIY hooks; only this workflow opts in.
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-adb.py" "$OPENWRT_PATH"
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-lan.py" "$OPENWRT_PATH"
+        mkdir -p files/etc/rc.d
+        ln -sfn ../init.d/g16-usb-adb files/etc/rc.d/S95g16-usb-adb
+        ln -sfn ../init.d/usb-lan files/etc/rc.d/S99usb-lan
         # $GITHUB_WORKSPACE/scripts/preset-adguard-core.sh $CLASH_KERNEL
 
     - name: Download DL Package
@@ -157,6 +164,7 @@ jobs:
         df -hT
         cd $OPENWRT_PATH
         make defconfig
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-lan.py" "$OPENWRT_PATH" --verify-config
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
@@ -170,6 +178,8 @@ jobs:
         cp $GITHUB_WORKSPACE/scripts/init-settings.sh files/etc/uci-defaults/99-init-settings
         echo -e "$(nproc) thread compile"
         make -j1 || make -j1 || make -j1 V=s
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-adb.py" "$OPENWRT_PATH" --verify
+        python3 "$GITHUB_WORKSPACE/scripts/prepare-g16-usb-lan.py" "$OPENWRT_PATH" --verify
         echo "status=success" >> $GITHUB_OUTPUT
         echo "DATE=$(date +"%Y-%m-%d %H:%M:%S")" >> $GITHUB_ENV
         echo "TAG_DATE=$(date +"%Y.%m.%d-%H.%M")" >> $GITHUB_ENV

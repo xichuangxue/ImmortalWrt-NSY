@@ -113,6 +113,10 @@ if [ "${SKIP_FEED_UPDATE:-0}" != "1" ]; then
 	./scripts/feeds install -a
 fi
 
+# All firmware workflows share this hook (G16/G18/G68, NOR/NAND/eMMC).
+# Install before defconfig so the taskset dependency is resolved normally.
+python3 "$GITHUB_WORKSPACE/scripts/prepare-packet-steering.py" "$PWD" || exit $?
+
 # Existing workflows retain one job unless they opt in to parallel host builds.
 rust_build_jobs="${OPENWRT_BUILD_JOBS:-1}"
 case "$rust_build_jobs" in
